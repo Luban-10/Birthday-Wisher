@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Midnight Birthday Wisher</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; background: #f8fafc; color: #1e293b; }
+    .card { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 24px; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; }
+    label { display: block; font-weight: 600; margin-top: 12px; font-size: 14px; }
+    input, textarea, select { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-family: inherit; background: #fff; }
+    button { margin-top: 16px; background: #2563eb; color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    .btn-del { background: #ef4444; padding: 6px 10px; font-size: 12px; margin-top: 0; }
+    .btn-test { background: #10b981; margin-left: 8px; }
+    .btn-outline { background: #e2e8f0; color: #334155; padding: 6px 12px; font-size: 12px; margin-top: 0; }
+    .btn-outline:hover { background: #cbd5e1; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 12px 8px; border-bottom: 1px solid #e2e8f0; }
+    .row { display: flex; gap: 10px; }
+    .row > div { flex: 1; }
+    .status { font-size: 13px; color: #059669; margin-top: 10px; font-weight: 500; }
+    .badge { background: #e0e7ff; color: #3730a3; padding: 3px 8px; border-radius: 999px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>🎂 Midnight Birthday Wisher</h1>
+  <p style="color:#64748b;">Sends Gmail wishes at 12:00 AM in each friend's local timezone.</p>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 style="margin:0;">1. GitHub Connection</h3>
+      <button id="toggleBtn" class="btn-outline" style="display:none;" onclick="toggleSettings()">Edit Settings</button>
+    </div>
+
+    <div id="setupFields">
+      <div class="row">
+        <div><label>GitHub Username</label><input id="owner" placeholder="e.g., rafiq123" /></div>
+        <div><label>Private Data Repo Name</label><input id="repo" value="automated-birthday-wisher" /></div>
+      </div>
+      <label>GitHub Personal Access Token</label>
+      <input id="token" type="password" placeholder="github_pat_..." />
+      <button onclick="saveConfig()">Save & Connect</button>
+    </div>
+
+    <div style="margin-top: 10px;">
+      <button class="btn-test" style="margin-left:0;" onclick="triggerWorkflowNow()">Run Check Now (Test)</button>
+    </div>
+    <div id="status" class="status"></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">2. Add a Birthday</h3>
+    <div class="row">
+      <div><label>Name</label><input id="name" placeholder="e.g., Rafiq" /></div>
+      <div><label>Gmail / Email Address</label><input id="email" type="email" placeholder="rafiq@example.com" /></div>
+    </div>
+    <div class="row">
+      <div><label>Birthday</label><input id="bday" type="date" /></div>
+      <div>
+        <label>Friend's Country / Timezone</label>
+        <select id="tz">
+          <option value="Asia/Dhaka">Bangladesh (Asia/Dhaka, UTC+6)</option>
+          <option value="Asia/Kolkata">India (Asia/Kolkata, UTC+5:30)</option>
+          <option value="Asia/Dubai">UAE (Asia/Dubai, UTC+4)</option>
+          <option value="Asia/Riyadh">Saudi Arabia (Asia/Riyadh, UTC+3)</option>
+          <option value="Asia/Singapore">Singapore / Malaysia (Asia/Singapore, UTC+8)</option>
+          <option value="Asia/Tokyo">Japan / South Korea (Asia/Tokyo, UTC+9)</option>
+          <option value="Australia/Sydney">Australia - Sydney (Australia/Sydney)</option>
+          <option value="Europe/London">UK (Europe/London)</option>
+          <option value="Europe/Berlin">Germany / France / Italy (Europe/Berlin)</option>
+          <option value="America/New_York">USA & Canada - Eastern (America/New_York)</option>
+          <option value="America/Chicago">USA - Central (America/Chicago)</option>
+          <option value="America/Denver">USA - Mountain (America/Denver)</option>
+          <option value="America/Los_Angeles">USA & Canada - Pacific (America/Los_Angeles)</option>
+          <option value="CUSTOM">Other (Type IANA Timezone...)</option>
+        </select>
+      </div>
+    </div>
+    <div id="customTzBox" style="display:none;">
+      <label>Custom Timezone (e.g., Europe/Paris, Africa/Cairo, Pacific/Auckland)</label>
+      <input id="customTz" placeholder="Continent/City" />
+    </div>
+    <label>Birthday Message</label>
+    <textarea id="msg" rows="3" placeholder="Happy Birthday! Wishing you an amazing year ahead."></textarea>
+    <button onclick="addBirthday()">Save Birthday</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">3. Scheduled Birthdays</h3>
+    <table>
+      <thead><tr><th>Name</th><th>Date</th><th>Timezone</th><th>Email</th><th>Action</th></tr></thead>
+      <tbody id="list"><tr><td colspan="5" style="color:#64748b;">Connect GitHub above to view your list.</td></tr></tbody>
+    </table>
+  </div>
+
+  <script>
+    let currentSha = "";
+    let birthdays = [];
+
+    document.getElementById("tz").addEventListener("change", (e) => {
+      document.getElementById("customTzBox").style.display = e.target.value === "CUSTOM" ? "block" : "none";
+    });
+
+    window.onload = () => {
+      ["owner", "repo", "token"].forEach(id => {
+        if (localStorage.getItem(id)) document.getElementById(id).value = localStorage.getItem(id);
+      });
+      if (localStorage.getItem("token") && localStorage.getItem("owner")) {
+        document.getElementById("setupFields").style.display = "none";
+        document.getElementById("toggleBtn").style.display = "inline-block";
+        loadBirthdays();
+      }
+    };
+
+    function toggleSettings() {
+      const box = document.getElementById("setupFields");
+      const isHidden = box.style.display === "none";
+      box.style.display = isHidden ? "block" : "none";
+      document.getElementById("toggleBtn").textContent = isHidden ? "Hide Settings" : "Edit Settings";
+    }
+
+    function setStatus(text, isError = false) {
+      const el = document.getElementById("status");
+      el.style.color = isError ? "#dc2626" : "#059669";
+      el.textContent = text;
+    }
+
+    function saveConfig() {
+      ["owner", "repo", "token"].forEach(id => localStorage.setItem(id, document.getElementById(id).value.trim()));
+      document.getElementById("setupFields").style.display = "none";
+      document.getElementById("toggleBtn").style.display = "inline-block";
+      document.getElementById("toggleBtn").textContent = "Edit Settings";
+      loadBirthdays();
+    }
+
+    function apiHeaders() {
+      return {
+        "Authorization": `Bearer ${localStorage.getItem("token")}`,
+        "Accept": "application/vnd.github+json",
+        "Content-Type": "application/json"
+      };
+    }
+
+    function contentsUrl() {
+      return `https://api.github.com/repos/${localStorage.getItem("owner")}/${localStorage.getItem("repo")}/contents/birthdays.json`;
+    }
+
+    async function loadBirthdays() {
+      setStatus("Loading birthdays from GitHub...");
+      const res = await fetch(contentsUrl(), { headers: apiHeaders() });
+      if (!res.ok) {
+        document.getElementById("setupFields").style.display = "block";
+        return setStatus("Connection failed. Check Username, Repo Name, and Token.", true);
+      }
+      const data = await res.json();
+      currentSha = data.sha;
+      birthdays = JSON.parse(decodeURIComponent(escape(atob(data.content))));
+      setStatus(`Connected to ${localStorage.getItem("repo")}! Loaded ${birthdays.length} birthday(s).`);
+      render();
+    }
+
+    async function syncToGitHub(commitMsg) {
+      setStatus("Saving...");
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(birthdays, null, 2))));
+      const res = await fetch(contentsUrl(), {
+        method: "PUT",
+        headers: apiHeaders(),
+        body: JSON.stringify({ message: commitMsg, content: encoded, sha: currentSha })
+      });
+      if (!res.ok) return setStatus("Error saving to GitHub.", true);
+      const data = await res.json();
+      currentSha = data.content.sha;
+      setStatus("Saved to GitHub!");
+      render();
+    }
+
+    async function addBirthday() {
+      const name = document.getElementById("name").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const bday = document.getElementById("bday").value;
+      const message = document.getElementById("msg").value.trim();
+      let timezone = document.getElementById("tz").value;
+      if (timezone === "CUSTOM") timezone = document.getElementById("customTz").value.trim();
+
+      if (!name || !email || !bday || !message || !timezone) return alert("Please fill in all fields.");
+
+      const [, m, d] = bday.split("-").map(Number);
+      birthdays.push({ name, email, month: m, day: d, timezone, message, last_sent_year: 0 });
+      await syncToGitHub(`Add ${name}'s birthday`);
+      ["name", "email", "bday", "msg", "customTz"].forEach(id => document.getElementById(id).value = "");
+    }
+
+    async function removeBirthday(idx) {
+      const removed = birthdays.splice(idx, 1)[0];
+      await syncToGitHub(`Remove ${removed.name}'s birthday`);
+    }
+
+    async function triggerWorkflowNow() {
+      const url = `https://api.github.com/repos/${localStorage.getItem("owner")}/${localStorage.getItem("repo")}/actions/workflows/birthday.yml/dispatches`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ ref: "main" })
+      });
+      if (res.ok) setStatus("Triggered! Wait ~30 seconds, then check your Gmail or GitHub Actions logs.");
+      else setStatus("Failed to trigger workflow. Check token Actions permission.", true);
+    }
+
+    function render() {
+      const tbody = document.getElementById("list");
+      if (!birthdays.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:#64748b;">No birthdays added yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = birthdays.map((b, i) => `
+        <tr>
+          <td><strong>${b.name}</strong></td>
+          <td>${String(b.month).padStart(2,"0")}-${String(b.day).padStart(2,"0")}</td>
+          <td><span class="badge">${b.timezone || "Asia/Dhaka"}</span></td>
+          <td>${b.email}</td>
+          <td><button class="btn-del" onclick="removeBirthday(${i})">Delete</button></td>
+        </tr>
+      `).join("");
+    }
+  </script>
+</body>
+</html>
